@@ -1,31 +1,27 @@
 <template>
-  <q-item clickable :to="link">
+  <q-item
+    clickable
+    v-ripple
+    :to="link"
+    exact
+    active-class="bg-primary text-white rounded-borders"
+    class="q-mx-sm q-my-xs rounded-borders"
+  >
     <q-item-section v-if="icon" avatar>
       <q-icon :name="icon" />
     </q-item-section>
 
     <q-item-section>
-      <q-item-label>{{ title }}</q-item-label>
-      <q-item-label caption>{{ caption }}</q-item-label>
+      <q-item-label class="text-weight-medium">{{ title }}</q-item-label>
+      <q-item-label v-if="caption" caption class="opacity-80">
+        {{ caption }}
+      </q-item-label>
     </q-item-section>
   </q-item>
 </template>
 
 <script setup lang="ts">
-defineOptions({
-  name: "EssentialLink",
-});
+import type { EssentialLinkProps } from "@/types/types";
 
-export interface EssentialLinkProps {
-  title: string;
-  caption?: string;
-  link?: string;
-  icon?: string;
-}
-
-withDefaults(defineProps<EssentialLinkProps>(), {
-  caption: "",
-  link: "#",
-  icon: "",
-});
+defineProps<EssentialLinkProps>();
 </script>

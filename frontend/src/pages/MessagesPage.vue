@@ -1,143 +1,185 @@
 <template>
-  <div class="fullscreen custom-background">
-    <q-page-sticky
-      position="top"
-      expand
-      class="bg-primary text-white"
-      style="z-index: 1"
+  <q-page class="column no-wrap chat-page">
+    <!-- Topic Header -->
+    <q-toolbar
+      :class="$q.dark.isActive ? 'bg-grey-10' : 'bg-white'"
+      class="shadow-1 q-px-md"
     >
-      <q-toolbar class="bg-secondary text-white shadow-2">
-        <q-btn flat round dense icon="tornado" />
-        <q-toolbar-title :title="topicName" />
-      </q-toolbar>
-    </q-page-sticky>
-    <q-page-container>
-      <div class="messages-container">
-        <MessagesCard
-          v-for="message in messages"
-          :key="message.id"
-          :id="message.id"
-          :text="message.text"
-          :writer="message.writer"
-          :createdAt="message.createdAt"
+      <q-btn
+        flat
+        round
+        dense
+        icon="arrow_back"
+        :aria-label="t('chat.back')"
+        @click="router.push('/forum/topics')"
+      >
+        <q-tooltip>{{ t("chat.back") }}</q-tooltip>
+      </q-btn>
+
+      <div class="col q-ml-sm ellipsis">
+        <div class="text-subtitle1 text-weight-bold ellipsis">
+          {{ chatStore.currentTopic?.topicName || "..." }}
+        </div>
+        <div
+          v-if="chatStore.currentTopic?.topicDescription"
+          class="text-caption text-grey-6 ellipsis"
+        >
+          {{ chatStore.currentTopic.topicDescription }}
+        </div>
+      </div>
+
+      <q-chip
+        dense
+        outline
+        :color="connectionColor"
+        :icon="connectionIcon"
+        class="text-weight-medium"
+      >
+        {{ connectionLabel }}
+      </q-chip>
+    </q-toolbar>
+
+    <!-- Messages Area -->
+    <div ref="messagesContainer" class="col scroll q-pa-md">
+      <div class="chat-content-width">
+        <div v-if="chatStore.loading" class="column items-center q-py-xl">
+          <q-spinner color="primary" size="40px" />
+        </div>
+
+        <div
+          v-else-if="chatStore.messages.length === 0"
+          class="column items-center justify-center text-center q-py-xl text-grey-6"
+        >
+          <q-icon name="chat_bubble_outline" size="52px" class="q-mb-sm" />
+          <div>{{ t("chat.emptyMessages") }}</div>
+        </div>
+
+        <template v-else>
+          <MessageBubble
+            v-for="msg in chatStore.messages"
+            :key="msg.id"
+            :message="msg"
+          />
+        </template>
+      </div>
+    </div>
+
+    <!-- Bottom Input -->
+    <div
+      :class="$q.dark.isActive ? 'bg-grey-10' : 'bg-white'"
+      class="q-pa-sm q-px-md shadow-up-2"
+    >
+      <div class="chat-content-width">
+        <MessageInput
+          :sending="chatStore.sending"
+          :disabled="chatStore.loading || !chatStore.currentTopic"
+          @send="onSendMessage"
         />
       </div>
-    </q-page-container>
-    <q-page-sticky position="bottom" expand class="col bottom-sticky">
-      <q-card
-        style="width: 100%"
-        class="items-center content-center justify-center row"
-      >
-        <SendMessage />
-      </q-card>
-    </q-page-sticky>
-  </div>
+    </div>
+  </q-page>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
-import { useRoute } from "vue-router";
-import { api } from "boot/axios";
-import { MessagesCardProps } from "src/types/types";
-import SendMessage from "src/layouts/SendMessage.vue";
-import MessagesCard from "src/components/MessagesCard.vue";
-import SockJS from "sockjs-client/dist/sockjs.js";
-import { CompatClient, Stomp } from "@stomp/stompjs";
-import { LocalStorage } from "quasar";
-import { TopicsCardProps } from "src/types/types";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useQuasar } from "quasar";
+import { useI18n } from "vue-i18n";
+import MessageBubble from "@/components/MessageBubble.vue";
+import MessageInput from "@/components/MessageInput.vue";
+import { useChatStore } from "@/stores/chat-store";
+import { extractErrorMessage } from "@/boot/axios";
 
+const $q = useQuasar();
 const route = useRoute();
-const messages = ref([] as MessagesCardProps[]);
-const topicId = route.query.topicid as string;
-const topicName = ref("Yükleniyor...");
-const connected = ref(false);
-let stompClient: CompatClient | null = null;
-const topic = ref<TopicsCardProps>();
+const router = useRouter();
+const { t } = useI18n();
+const chatStore = useChatStore();
 
-api.post("/forum/messages").then((resp) => {
-  topic.value = resp.data;
-  topicName.value = topic.value?.topicName ?? "Fallback Value";
+const messagesContainer = ref<HTMLElement | null>(null);
+const topicId = computed(() => String(route.params.topicId || ""));
+
+const connectionColor = computed(() => {
+  if (chatStore.connectionState === "connected") return "positive";
+  if (chatStore.connectionState === "connecting") return "warning";
+  return "negative";
 });
 
-const setConnected = (value: boolean) => {
-  connected.value = value;
-  if (!value) {
-    messages.value = [];
+const connectionIcon = computed(() => {
+  if (chatStore.connectionState === "connected") return "wifi";
+  if (chatStore.connectionState === "connecting") return "sync";
+  return "wifi_off";
+});
+
+const connectionLabel = computed(() => {
+  if (chatStore.connectionState === "connected") return t("chat.connected");
+  if (chatStore.connectionState === "connecting") return t("chat.connecting");
+  return t("chat.disconnected");
+});
+
+async function scrollToBottom() {
+  await nextTick();
+  if (messagesContainer.value) {
+    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
   }
-};
+}
 
-const connect = () => {
-  const token = LocalStorage.getItem("jwt");
-  const socket = SockJS("http://localhost:8080/api/ws?token=" + token);
-  stompClient = Stomp.over(socket);
-  stompClient.connect({ JsonWebToken: token }, (frame: string) => {
-    setConnected(true);
-    console.log("Connected: " + frame);
-    stompClient?.subscribe(`/api/ws/messages/${topicId}`, (messageOutput) => {
-      console.log("Got message: " + messageOutput.body);
-      showMessageOutput(JSON.parse(messageOutput.body));
-    });
-  });
-};
-
-const disconnect = () => {
-  if (stompClient !== null) {
-    stompClient.disconnect();
-  }
-  setConnected(false);
-  console.log("Disconnected");
-};
-
-const showMessageOutput = (messageOutput: MessagesCardProps) => {
-  messages.value.push(messageOutput);
-};
-
-onMounted(async () => {
+async function initTopic(id: string) {
+  if (!id) return;
   try {
-    const response = await api.get(`forum/messages/${topicId}`);
-    messages.value = response.data;
-    connect();
-  } catch (error) {
-    console.error("Failed to fetch messages:", error);
+    await chatStore.openTopic(id);
+    await scrollToBottom();
+  } catch (err) {
+    $q.notify({
+      type: "negative",
+      message: extractErrorMessage(err),
+    });
+    await router.replace("/forum/topics");
   }
+}
+
+async function onSendMessage(text: string) {
+  try {
+    await chatStore.sendMessage(topicId.value, text);
+    await scrollToBottom();
+  } catch (err) {
+    $q.notify({
+      type: "negative",
+      message: extractErrorMessage(err),
+    });
+  }
+}
+
+watch(
+  () => chatStore.messages.length,
+  () => {
+    void scrollToBottom();
+  }
+);
+
+watch(topicId, (newId) => {
+  if (newId) {
+    void initTopic(newId);
+  }
+});
+
+onMounted(() => {
+  void initTopic(topicId.value);
 });
 
 onUnmounted(() => {
-  disconnect();
+  chatStore.closeTopic();
 });
 </script>
 
 <style scoped>
-.fullscreen {
-  position: relative;
+.chat-page {
+  height: calc(100vh - 50px);
+}
+
+.chat-content-width {
+  max-width: 860px;
+  margin: 0 auto;
   width: 100%;
-  height: 100%;
-}
-.q-pa-md {
-  padding: 16px;
-}
-.page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  position: relative;
-}
-.messages-container {
-  flex: 1;
-  overflow-y: scroll;
-  height: 80vh; /** Calc kullanarak hesapla, şuanda  */
-}
-.send-message {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-}
-.page-sticky {
-  background-color: rgb(7, 206, 140);
-}
-.bottom-sticky {
-  z-index: 10;
-  pointer-events: auto;
 }
 </style>

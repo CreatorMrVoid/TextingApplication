@@ -1,36 +1,49 @@
-import { RouteRecordRaw } from "vue-router";
+import type { RouteRecordRaw } from "vue-router";
 
 const routes: RouteRecordRaw[] = [
   {
     path: "/",
-    component: () => import("src/layouts/LoginLayout.vue"),
-    children: [{ path: "", component: () => import("pages/IndexPage.vue") }],
-  },
-  {
-    path: "/forum",
-    component: () => import("layouts/MainLayout.vue"),
+    component: () => import("@/layouts/LoginLayout.vue"),
+    meta: { guestOnly: true },
     children: [
-      { path: "topics", component: () => import("pages/TopicsPage.vue") },
-      { path: "messages", component: () => import("pages/MessagesPage.vue") },
-    ],
-  },
-  {
-    path: "/forum/topics",
-    component: () => import("layouts/MainLayout.vue"),
-    children: [
-      { path: "mytopics", component: () => import("pages/MyTopicsPage.vue") },
       {
-        path: "likedtopics",
-        component: () => import("pages/LikedTopicsPage.vue"),
+        path: "",
+        name: "auth",
+        component: () => import("@/pages/IndexPage.vue"),
       },
     ],
   },
-
-  // Always leave this as last one,
-  // but you can also remove it
+  {
+    path: "/forum",
+    component: () => import("@/layouts/MainLayout.vue"),
+    meta: { requiresAuth: true },
+    redirect: "/forum/topics",
+    children: [
+      {
+        path: "topics",
+        name: "topics",
+        component: () => import("@/pages/TopicsPage.vue"),
+      },
+      {
+        path: "my-topics",
+        name: "my-topics",
+        component: () => import("@/pages/MyTopicsPage.vue"),
+      },
+      {
+        path: "liked-topics",
+        name: "liked-topics",
+        component: () => import("@/pages/LikedTopicsPage.vue"),
+      },
+      {
+        path: "messages/:topicId",
+        name: "messages",
+        component: () => import("@/pages/MessagesPage.vue"),
+      },
+    ],
+  },
   {
     path: "/:catchAll(.*)*",
-    component: () => import("pages/ErrorNotFound.vue"),
+    component: () => import("@/pages/ErrorNotFound.vue"),
   },
 ];
 
