@@ -1,181 +1,152 @@
 <template>
   <q-layout view="lHh Lpr lFf">
-    <q-header elevated>
+    <q-header elevated class="bg-primary text-white">
       <q-toolbar>
         <q-btn
           flat
           dense
           round
           icon="menu"
-          aria-label="Menu"
-          @click="toggleLeftDrawer"
+          :aria-label="t('nav.menu')"
+          @click="leftDrawerOpen = !leftDrawerOpen"
         />
 
-        <q-toolbar-title> The Message App </q-toolbar-title>
+        <q-toolbar-title
+          class="text-weight-bold cursor-pointer"
+          @click="router.push('/forum/topics')"
+        >
+          {{ t("app.title") }}
+        </q-toolbar-title>
 
-        <div>
-          Quasar v{{ $q.version }}
-          <section>
-            <q-avatar
-              label="Send"
-              type="submit"
-              color="green"
-              class="q-mx-lg"
-              clickable
-              v-ripple
-              @click="viewProfile"
-            ></q-avatar>
-          </section>
-        </div>
+        <ThemeLangControls />
+
+        <q-btn flat round dense class="q-ml-xs" :aria-label="t('nav.profile')">
+          <q-avatar size="32px" color="secondary" text-color="white">
+            {{ userInitial }}
+          </q-avatar>
+
+          <q-menu>
+            <q-list style="min-width: 210px">
+              <q-item-label header class="text-weight-bold">
+                {{ authStore.username }}
+              </q-item-label>
+
+              <q-item v-if="authStore.profile" dense>
+                <q-item-section>
+                  <q-item-label caption>
+                    {{ t("nav.createdCount") }}:
+                    <strong>{{ authStore.profile.createdTopicsCount }}</strong>
+                  </q-item-label>
+                  <q-item-label caption>
+                    {{ t("nav.likedCount") }}:
+                    <strong>{{ authStore.profile.likedTopicsCount }}</strong>
+                  </q-item-label>
+                </q-item-section>
+              </q-item>
+
+              <q-separator class="q-my-xs" />
+
+              <q-item clickable v-close-popup @click="onLogout">
+                <q-item-section avatar>
+                  <q-icon name="logout" color="negative" />
+                </q-item-section>
+                <q-item-section class="text-negative">
+                  {{ t("nav.logout") }}
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
       </q-toolbar>
     </q-header>
 
-    <q-drawer
-      v-model="leftDrawerOpen"
-      show-if-above
-      bordered
-      style="background-color: lightgray"
-    >
+    <q-drawer v-model="leftDrawerOpen" show-if-above bordered :width="260">
+      <div class="q-pa-md row items-center q-gutter-sm">
+        <q-avatar color="primary" text-color="white" size="42px">
+          {{ userInitial }}
+        </q-avatar>
+        <div class="col ellipsis">
+          <div class="text-subtitle2 text-weight-bold ellipsis">
+            {{ authStore.username }}
+          </div>
+          <div class="text-caption text-grey-6">
+            {{ t("app.subtitle") }}
+          </div>
+        </div>
+      </div>
+
+      <q-separator class="q-mb-sm" />
+
       <q-list>
-        <q-item-label header> Essential Links </q-item-label>
-
         <EssentialLink
-          v-for="link in essentialLinks"
-          :key="link.title"
-          v-bind="link"
-        />
-        <q-item-label header> External Links </q-item-label>
-
-        <ExternalLink
-          v-for="link in externalLinks"
-          :key="link.title"
-          v-bind="link"
+          v-for="item in navLinks"
+          :key="item.link"
+          v-bind="item"
         />
       </q-list>
     </q-drawer>
 
-    <q-page-container class="content-container">
+    <q-page-container>
       <router-view />
     </q-page-container>
   </q-layout>
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import EssentialLink, {
-  EssentialLinkProps,
-} from "components/EssentialLink.vue";
-import ExternalLink, { ExternalLinkProps } from "components/ExternalLink.vue";
-import { LocalStorage } from "quasar";
-import { api } from "boot/axios";
+import { ref, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
-import { Writer } from "src/types/types";
+import { useQuasar } from "quasar";
+import { useI18n } from "vue-i18n";
+import EssentialLink from "@/components/EssentialLink.vue";
+import ThemeLangControls from "@/components/ThemeLangControls.vue";
+import { useAuthStore } from "@/stores/auth-store";
+import { useChatStore } from "@/stores/chat-store";
+import type { EssentialLinkProps } from "@/types/types";
 
-const token = LocalStorage.getItem("jwt");
+const $q = useQuasar();
 const router = useRouter();
-let user = ref<Writer>();
-const avatarUrl = ref("Yükleniyor...");
+const { t } = useI18n();
+const authStore = useAuthStore();
+const chatStore = useChatStore();
 
-api.get("/api/forum/messages").then((resp) => {
-  user.value = resp.data;
-  avatarUrl.value = user.value?.name ?? "Fallback Value"; // başka türlü error veriyor.
-});
-
-async function viewProfile() {
-  // api.get("getuserprofileNavigation"); /** Profile information can be added at next versions  */
-}
-
-if (token) {
-  api.defaults.headers.common["Authorization"] = "Bearer " + token;
-  console.log("succes");
-} else {
-  router.replace("/");
-}
-
-defineOptions({
-  name: "MainLayout",
-});
-
-const externalLinks: ExternalLinkProps[] = [
-  {
-    title: "Developer",
-    caption: "Özgün Bey",
-    icon: "school",
-    link: "https://instagram.com/ozgun_by",
-  },
-  {
-    title: "Github",
-    caption: "github.com/quasarframework",
-    icon: "code",
-    link: "https://github.com/quasarframework",
-  },
-  {
-    title: "Discord Chat Channel",
-    caption: "chat.quasar.dev",
-    icon: "chat",
-    link: "https://chat.quasar.dev",
-  },
-  {
-    title: "Forum",
-    caption: "forum.quasar.dev",
-    icon: "record_voice_over",
-    link: "https://forum.quasar.dev",
-  },
-  {
-    title: "Twitter",
-    caption: "@quasarframework",
-    icon: "rss_feed",
-    link: "https://twitter.quasar.dev",
-  },
-  {
-    title: "Facebook",
-    caption: "@QuasarFramework",
-    icon: "public",
-    link: "https://facebook.quasar.dev",
-  },
-  {
-    title: "Quasar Awesome",
-    caption: "Community Quasar projects",
-    icon: "favorite",
-    link: "https://awesome.quasar.dev",
-  },
-];
-
-const essentialLinks: EssentialLinkProps[] = [
-  {
-    title: "My Topics",
-    caption: "Display My Topics",
-    icon: "chat",
-    link: "/forum/topics/mytopics",
-  },
-  {
-    title: "Liked Topics",
-    caption: "Display All Liked Topics",
-    icon: "favorite",
-    link: "/forum/topics/likedtopics",
-  },
-  {
-    title: "All Topics Of The Forum",
-    caption: "Display All The Topics",
-    icon: "list",
-    link: "/forum/topics",
-  },
-];
 const leftDrawerOpen = ref(false);
 
-function toggleLeftDrawer() {
-  leftDrawerOpen.value = !leftDrawerOpen.value;
-}
-</script>
-<style scoped>
-.q-header {
-  z-index: 2;
+const userInitial = computed(() =>
+  (authStore.username?.charAt(0) || "?").toUpperCase()
+);
+
+const navLinks = computed<EssentialLinkProps[]>(() => [
+  {
+    title: t("nav.allTopics"),
+    caption: t("nav.allTopicsCaption"),
+    icon: "forum",
+    link: "/forum/topics",
+  },
+  {
+    title: t("nav.myTopics"),
+    caption: t("nav.myTopicsCaption"),
+    icon: "edit_note",
+    link: "/forum/my-topics",
+  },
+  {
+    title: t("nav.likedTopics"),
+    caption: t("nav.likedTopicsCaption"),
+    icon: "favorite",
+    link: "/forum/liked-topics",
+  },
+]);
+
+async function onLogout() {
+  chatStore.closeTopic();
+  authStore.logout();
+  $q.notify({
+    type: "info",
+    message: t("auth.logoutSuccess"),
+  });
+  await router.replace("/");
 }
 
-.content-container {
-  padding-top: 56px; /* Adjust based on your toolbar height */
-  height: calc(100vh - 56px); /* Full height minus header height */
-  position: relative;
-  z-index: 1;
-}
-</style>
+onMounted(() => {
+  void authStore.fetchProfile();
+});
+</script>

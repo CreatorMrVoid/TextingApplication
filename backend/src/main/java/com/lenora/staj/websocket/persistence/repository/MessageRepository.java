@@ -1,10 +1,14 @@
 package com.lenora.staj.websocket.persistence.repository;
 
 import com.lenora.staj.websocket.persistence.model.Message;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.UUID;
 
 public interface MessageRepository extends JpaRepository<Message, UUID> {
-    Message findByText(String text);
+    Page<Message> findByTopicIdOrderByCreatedAtAsc(UUID topicId, Pageable pageable);
+
+    long countByTopicId(UUID topicId);
 }

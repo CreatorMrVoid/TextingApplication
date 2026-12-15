@@ -1,27 +1,27 @@
 <template>
-  <div
-    class="fullscreen bg-blue text-white text-center q-pa-md flex flex-center"
-  >
+  <div class="fullscreen bg-primary text-white text-center q-pa-md flex flex-center">
     <div>
-      <div style="font-size: 30vh">404</div>
-
-      <div class="text-h2" style="opacity: 0.4">Oops. Nothing here...</div>
-
+      <div style="font-size: 24vh; line-height: 1">
+        {{ t("errors.notFoundTitle") }}
+      </div>
+      <div class="text-h5 q-mt-md" style="opacity: 0.8">
+        {{ t("errors.notFoundText") }}
+      </div>
       <q-btn
         class="q-mt-xl"
         color="white"
-        text-color="blue"
+        text-color="primary"
         unelevated
-        to="/"
-        label="Go Home"
         no-caps
+        to="/"
+        :label="t('errors.goHome')"
       />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-defineOptions({
-  name: "ErrorNotFound",
-});
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 </script>

@@ -1,110 +1,94 @@
 package com.lenora.staj.websocket.rest.controller;
 
-import com.lenora.staj.websocket.persistence.model.Topic;
-import com.lenora.staj.websocket.persistence.model.User;
 import com.lenora.staj.websocket.persistence.service.TopicService;
-import com.lenora.staj.websocket.persistence.service.UserService;
-import com.lenora.staj.websocket.rest.request.TopicCreateView;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.lenora.staj.websocket.rest.request.TopicCreateRequest;
+import com.lenora.staj.websocket.rest.response.PageResponse;
+import com.lenora.staj.websocket.rest.response.TopicResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import com.lenora.staj.websocket.rest.response.TopicListView;
 
-import java.util.List;
-import java.util.Set;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/forum/topics")
+@RequiredArgsConstructor
+@Tag(name = "Topics", description = "Manage discussion topics, likes, and search")
 public class TopicController {
 
-    @Autowired
-    private TopicService topicService;
-    @Autowired
-    private UserService userService;
-
-    @GetMapping("/liked") // LikedTopics için
-    public List<TopicListView> getLikedTopics(@RequestAttribute("username") String username) {
-        Set<Topic> topics = userService.getUser(username).getLikedTopics();
-        List<TopicListView> views = topics.stream()
-                .map(topic -> new TopicListView(
-                        topic.getId().toString(),
-                        topic.getName(),
-                        topic.getDescription(),
-                        topic.getCreator().getUsername()
-                ))
-                .toList();
-        return views;
-    }
-
-    @GetMapping("/created") // My Topics için
-    public List<TopicListView> getCreatedTopics(@RequestAttribute("username") String username) {
-        Set<Topic> topics = userService.getUser(username).getCreatedTopics();
-        List<TopicListView> views = topics.stream()
-                .map(topic -> new TopicListView(
-                        topic.getId().toString(),
-                        topic.getName(),
-                        topic.getDescription(),
-                        topic.getCreator().getUsername()
-                ))
-                .toList();
-        return views;
-    }
+    private final TopicService topicService;
 
     @GetMapping
-    public List<TopicListView> getAllTopics() { // anasayfadaki tüm topicler için
-        List<Topic> topics = topicService.findAll();
-        List<TopicListView> views = topics.stream()
-                .map(topic -> new TopicListView(
-                        topic.getId().toString(),
-                        topic.getName(),
-                        topic.getDescription(),
-                        topic.getCreator().getUsername()
-                ))
-                .toList();
-        return views;
+    @Operation(summary = "List all topics with optional search and pagination")
+    public ResponseEntity<PageResponse<TopicResponse>> getAllTopics(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(topicService.listTopics(q, page, size, authentication.getName()));
+    }
+
+    @GetMapping("/{topicId}")
+    @Operation(summary = "Get topic details by ID")
+    public ResponseEntity<TopicResponse> getTopic(
+            @PathVariable UUID topicId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(topicService.getTopic(topicId, authentication.getName()));
+    }
+
+    @GetMapping("/created")
+    @Operation(summary = "List topics created by the authenticated user")
+    public ResponseEntity<PageResponse<TopicResponse>> getCreatedTopics(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(topicService.listCreatedTopics(authentication.getName(), page, size));
+    }
+
+    @GetMapping("/liked")
+    @Operation(summary = "List topics liked by the authenticated user")
+    public ResponseEntity<PageResponse<TopicResponse>> getLikedTopics(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(topicService.listLikedTopics(authentication.getName(), page, size));
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@RequestBody TopicCreateView topicCreateView, @RequestAttribute("username") String username) {
-        User user = userService.getUser(username);
-        Topic topic = topicService.createTopic(topicCreateView.getName(), topicCreateView.getDescription(), user);
-        if (user != null) {
-            return new ResponseEntity<>(HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+    @Operation(summary = "Create a new topic")
+    public ResponseEntity<TopicResponse> createTopic(
+            @Valid @RequestBody TopicCreateRequest request,
+            Authentication authentication
+    ) {
+        TopicResponse created = topicService.createTopic(request.name(), request.description(), authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PostMapping("/delete")
-    public ResponseEntity<?> delete(@RequestBody String topicId, @RequestAttribute("username") String username) {
-        User user = userService.getUser(username);
-        Set<Topic> createdTopics = user.getCreatedTopics();
-        Topic topic = topicService.deleteTopic(topicId, createdTopics);
-        if (user != null) {
-            return new ResponseEntity<>(HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+    @DeleteMapping("/{topicId}")
+    @Operation(summary = "Delete a topic owned by the authenticated user")
+    public ResponseEntity<Void> deleteTopic(
+            @PathVariable UUID topicId,
+            Authentication authentication
+    ) {
+        topicService.deleteTopic(topicId, authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/like")
-    public ResponseEntity<?> like(@RequestParam() String topicid, @RequestAttribute("username") String username) {
-        topicService.likeTopic(topicid, username);
-
-        return new ResponseEntity<>(HttpStatus.OK);
-    }
-
-    @PostMapping("/search") // This method is not in use, created for future upgrade.
-    public ResponseEntity<?> search(@RequestBody TopicListView topicListView) { // @RequestBody String topicName
-        String topicId = topicListView.getId();
-        Topic topic = topicService.findById(topicId);
-        //  topicService.getMethod(topicService.getClass())
-
-        if (topic != null) {
-            return new ResponseEntity<>(HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+    @PostMapping("/{topicId}/like")
+    @Operation(summary = "Toggle like/unlike on a topic")
+    public ResponseEntity<TopicResponse> toggleLike(
+            @PathVariable UUID topicId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(topicService.toggleLike(topicId, authentication.getName()));
     }
 }
